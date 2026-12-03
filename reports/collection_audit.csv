@@ -19,4 +19,4 @@ date,trading_day,status,timing,rows,downloaded_at_utc,error
 2026-11-29,False,market_closed,backfill,0,2026-12-02T21:14:37.258387+00:00,
 2026-11-30,True,complete,backfill,9,2026-12-02T21:14:39.864028+00:00,
 2026-12-01,True,complete,backfill,9,2026-12-02T21:14:42.450518+00:00,
-2026-12-02,True,invalid,same_day,9,2026-12-03T01:23:27.184748+00:00,Invalid price or volume rows.
+2026-12-02,True,invalid,same_day,9,2026-12-03T01:45:30.772592+00:00,Invalid price or volume rows.
