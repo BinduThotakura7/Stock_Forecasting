@@ -1,0 +1,16 @@
+{
+  "signature": {
+    "model_sha256": "4a454d216744a744b6dcb03c60341a65c97a9dcfb5bb53fdd19640da234e3d81",
+    "split_data_sha256": "f88d79487e83ec89bc2a71a476707a330cde5a2ac56229fbcad76c05638e46ca"
+  },
+  "selected_model": "zero_return",
+  "test_rows": 1672,
+  "test_sessions": 209,
+  "created_at_utc": "2026-12-02T21:08:23.270728+00:00",
+  "costs_per_side_bps": [
+    0,
+    10,
+    25
+  ],
+  "cash_yield": 0
+}

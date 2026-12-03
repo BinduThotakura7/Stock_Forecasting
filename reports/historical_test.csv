@@ -1,0 +1,3 @@
+model,rows,mae_bps,rmse_bps,direction_accuracy_pct,selected,target_sessions
+zero_return,1672,88.31079071708687,115.66597413088141,,True,209
+trailing_20_session_mean,1672,91.3256474983864,118.32721592467749,47.72727272727273,False,209

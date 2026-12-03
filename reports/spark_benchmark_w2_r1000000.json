@@ -1,0 +1,17 @@
+{
+  "created_at_utc": "2026-12-02T21:20:42.956091+00:00",
+  "platform": "macOS-26.5.2-arm64-arm-64bit",
+  "machine": "arm64",
+  "logical_cpus": 10,
+  "python": "3.11.16 (main, Aug 12 2026, 23:03:19) [Clang 21.0.0 (clang-2100.1.1.101)]",
+  "spark": "4.0.1",
+  "workers": 2,
+  "shuffle_partitions": 8,
+  "source_rows": 13248,
+  "requested_rows": 1000000,
+  "actual_rows": 1006848,
+  "warmups": 1,
+  "measured_repetitions": 3,
+  "timing_scope": "rolling transformations over cached replay input",
+  "workload": "historical replicas for engineering measurement only"
+}
