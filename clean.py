@@ -3,7 +3,7 @@ from pathlib import Path
 import exchange_calendars as xcals
 from pyspark.sql import SparkSession, functions as F
 
-SOURCE = Path("data/raw/history/20261112T203543496892Z/bars.csv")
+SOURCE = Path("data/raw/history/20261209T180240689748Z/bars.csv")
 OUTPUT = "data/clean/history.parquet"
 SYMBOLS = ["NEE", "DUK", "SO", "JNJ", "MRK", "ABBV", "XLU", "XLV", "SPY"]
 

@@ -164,3 +164,90 @@ if benchmark_files:
     )
 else:
     st.info("Run the Spark benchmark commands to populate this section.")
+
+    st.header("Forecast versus actual by stock")
+
+    comparison_folder = ROOT / "data/model_comparison/forecasts"
+    comparison_files = sorted(comparison_folder.glob("*.csv"))
+
+    if comparison_files:
+        saved = pd.read_csv(comparison_files[-1])
+        saved["predicted_return_pct"] = saved["prediction"] * 100
+
+        st.subheader("Latest saved comparison forecasts")
+        st.dataframe(saved[[
+            "target_date",
+            "symbol",
+            "model",
+            "issued_at_utc",
+            "predicted_return_pct",
+        ]])
+
+    comp = read_csv("reports/model_comparison_predictions_vs_actual.csv")
+
+    if comp.empty:
+        st.info(
+            "No completed comparisons yet. "
+            "Saved forecasts need actual target prices."
+        )
+    else:
+        st.subheader("Overall model errors")
+        st.dataframe(
+            read_csv("reports/model_comparison_overall.csv")
+        )
+
+        st.subheader("Lowest observed MAE for each stock")
+        st.dataframe(
+            read_csv("reports/model_comparison_best_by_stock.csv")
+        )
+
+        symbol = st.selectbox(
+            "Choose a stock",
+            sorted(comp["symbol"].unique()),
+        )
+
+        view = comp.loc[comp["symbol"].eq(symbol)].copy()
+        view["target_date"] = pd.to_datetime(view["target_date"])
+
+        st.dataframe(view[[
+            "target_date",
+            "model",
+            "predicted_return_pct",
+            "actual_return_pct",
+            "actual_open",
+            "actual_close",
+            "absolute_error_bps",
+        ]])
+
+        choices = st.multiselect(
+            "Models to chart",
+            sorted(view["model"].unique()),
+            default=[
+                "zero_return",
+                "ridge_alpha_10",
+                "forest_depth_3_leaf_20",
+            ],
+        )
+
+        curves = view.pivot(
+            index="target_date",
+            columns="model",
+            values="predicted_return_pct",
+        )
+
+        actual = (
+            view.drop_duplicates("target_date")
+            .set_index("target_date")["actual_return_pct"]
+            .rename("Actual")
+        )
+
+        st.line_chart(
+            curves[choices].join(actual).sort_index()
+        )
+
+        st.caption(
+            "Chart values are session returns in percent. "
+            "The lowest MAE describes this short sample, "
+            "not a universal best model. "
+            "MAE ties use the fixed candidate order."
+        )
