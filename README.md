@@ -130,6 +130,33 @@ The `data` and `models` folders are excluded from GitHub, so a fresh clone needs
 
 Keep a separate copy of any downloaded reference reports before starting a new reproduction. Use a separate checkout if you want to preserve an existing experiment.
 
+## Project Flowchart
+
+```mermaid
+flowchart TD
+    A["Historical data and prepared features"] --> B["Fit and freeze nine candidates"]
+
+    C["Collect daily prices after 6 pm Central"] --> D{"Quality checks pass?"}
+
+    D -- No --> E["Resolve missing or invalid dates"]
+    E --> C
+
+    D -- Yes --> F["Build the same 12 features"]
+
+    B --> G["Forecast eight assets with each candidate"]
+    F --> G
+
+    G --> H{"Before target opening and within study?"}
+
+    H -- No --> I["Save no new advance forecast"]
+    H -- Yes --> J["Preserve first forecast and actual issue time"]
+
+    J --> K["Collect and validate actual target prices"]
+    K --> L["Match forecasts and actuals by stock and date"]
+    L --> M["Calculate errors for every stock and model"]
+    M --> N["Update charts, report, and presentation"]
+```
+
 ### 1. Download historical prices
 
 ```bash
