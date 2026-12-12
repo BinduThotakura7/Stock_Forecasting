@@ -1,6 +1,6 @@
 # Stock Forecasting
 
-This is my Big Data Project
+A Big Data Project.
 
 The project studies U.S. utilities and healthcare stocks and ETFs. I use PySpark to clean historical prices and create forecasting features, then compare simple baselines with Ridge regression and random forest models.
 
@@ -9,6 +9,68 @@ The goal is to predict the next trading session’s open-to-close return:
 `Next session return = Close / Open - 1`
 
 The project collects data for NEE, DUK, SO, JNJ, MRK, ABBV, XLU, XLV and SPY. SPY provides market context; the other eight symbols are the forecast assets.
+
+## System architecture
+
+Historical prices go through Spark preparation before model fitting. Daily snapshots go through a quality audit and the same feature calculations. Streamlit reads saved reports.
+
+```mermaid
+flowchart TD
+    Y["Yahoo Finance via yfinance"] --> C["collect.py"]
+    C --> R["Timestamped price CSVs and JSON manifests"]
+
+    subgraph Historical["Historical preparation"]
+        S["clean.py: validate historical prices with PySpark"]
+        F["build_features.py: create 12 numeric features"]
+        T["split_and_baselines.py: chronological partitions"]
+        S --> F --> T
+    end
+
+    R --> S
+    T --> H["train_models.py: historical model selection"]
+    H --> HT["evaluate_test.py: historical test and paper simulation"]
+    T --> M["compare_models.py setup: fit and freeze nine candidates"]
+
+    R --> A["daily_review.prepare_data: audit daily snapshots"]
+    S --> A
+    A --> L["Build the same live features"]
+    L --> P["compare_models.py daily: candidate predictions"]
+    M --> P
+    P --> V["Preserve eligible advance forecasts before target opening"]
+    V --> E["Match completed forecasts with actual target prices"]
+    A --> E
+    E --> Q["Recorded advance comparison reports"]
+
+    A --> B["retrospective_compare.py: historical simulation"]
+    M --> B
+    B --> U["Separate retrospective comparison reports"]
+
+    S --> K["benchmark_spark.py: separate replay benchmark"]
+    K --> N["Processing benchmark reports"]
+
+    HT --> D["app.py: Streamlit dashboard"]
+    Q --> D
+    U --> D
+    N --> D
+```
+
+The eight forecast assets use SPY as market context. The models use 12 numeric predictors plus the asset symbol. The nine candidates are two baselines, three Ridge settings and four random forest settings.
+
+Advance forecasts include their actual issue time and model hash. Retrospective calculations use separate reports and keep that label. Backfilled prices recover actual outcomes without recreating an earlier forecast issue time.
+
+### Architecture roles
+
+I use the roles in [NIST SP 1500-6r2](https://doi.org/10.6028/NIST.SP.1500-6r2) to describe this local implementation:
+
+| Role | Project component |
+|---|---|
+| Data provider | Yahoo Finance accessed through yfinance |
+| Application provider | Collection, preparation, forecasting and evaluation scripts |
+| Framework provider | Local Spark and Parquet/CSV storage |
+| Data consumer | User viewing the dashboard and reports |
+| System orchestrator | Manual terminal commands, configuration and collection checks |
+
+This mapping is my project interpretation of the NIST roles.
 
 ## What you need
 
@@ -45,7 +107,7 @@ python3.11 -m venv "$HOME/.venvs/stock_forecasting"
 source "$HOME/.venvs/stock_forecasting/bin/activate"
 ```
 
-Install the packages:
+Install the packages. Streamlit is installed separately because the current requirements file does not include it:
 
 ```bash
 python -m pip install -r requirements.txt
@@ -86,7 +148,7 @@ py -3.11 -m venv "%USERPROFILE%\.venvs\stock_forecasting"
 call "%USERPROFILE%\.venvs\stock_forecasting\Scripts\activate.bat"
 ```
 
-Install the packages:
+Install the packages. Streamlit is installed separately because the current requirements file does not include it:
 
 ```bat
 python -m pip install -r requirements.txt
@@ -130,32 +192,22 @@ The `data` and `models` folders are excluded from GitHub, so a fresh clone needs
 
 Keep a separate copy of any downloaded reference reports before starting a new reproduction. Use a separate checkout if you want to preserve an existing experiment.
 
-## Project Flowchart
+### Viewing results, restoring data, or starting a new experiment
 
-```mermaid
-flowchart TD
-    A["Historical data and prepared features"] --> B["Fit and freeze nine candidates"]
+- **View the saved results:** after environment setup, go directly to the dashboard section. This displays the reports included in the repository.
+- **Restore the December comparison:** rebuild historical preparation through Step 5, then run comparison setup and recover daily snapshots. Skip historical model selection and historical testing for this path.
+- **Run a full new experiment:** use a separate clone and follow all historical steps.
 
-    C["Collect daily prices after 6 pm Central"] --> D{"Quality checks pass?"}
+In a fresh clone, preserve the supplied reports before generating a new historical selection and test:
 
-    D -- No --> E["Resolve missing or invalid dates"]
-    E --> C
-
-    D -- Yes --> F["Build the same 12 features"]
-
-    B --> G["Forecast eight assets with each candidate"]
-    F --> G
-
-    G --> H{"Before target opening and within study?"}
-
-    H -- No --> I["Save no new advance forecast"]
-    H -- Yes --> J["Preserve first forecast and actual issue time"]
-
-    J --> K["Collect and validate actual target prices"]
-    K --> L["Match forecasts and actuals by stock and date"]
-    L --> M["Calculate errors for every stock and model"]
-    M --> N["Update charts, report, and presentation"]
+```bash
+python -c "from pathlib import Path; Path('reports').rename('reference_reports')"
+python -c "from pathlib import Path; Path('reports').mkdir(exist_ok=True)"
 ```
+
+Run these two commands once in the fresh clone. The archived folder retains the original test marker and reports.
+
+If you are restoring the original experiment, restore its matching data and model files from backup. If you are only rebuilding the December comparison, leave the original historical reports in place and skip Steps 6 and 7.
 
 ### 1. Download historical prices
 
@@ -178,13 +230,13 @@ Keep that folder path for the next step.
 
 Open `clean.py` and find the `SOURCE` assignment.
 
-Replace its original timestamped path with the `bars.csv` path from your own download:
+After a successful historical download, replace the SOURCE assignment with this line:
 
 ```python
-SOURCE = Path("data/raw/history/YOUR_TIMESTAMP/bars.csv")
+SOURCE = sorted(Path("data/raw/history").glob("*/bars.csv"))[-1]
 ```
 
-Replace `YOUR_TIMESTAMP` with the actual folder name. Use forward slashes, including on Windows.
+This selects the latest timestamped historical download. Keep that source fixed once you start the experiment.
 
 ### 3. Clean and validate the data
 
@@ -258,7 +310,7 @@ The original run selected the `zero_return` baseline because it had the lowest v
 
 ### 7. Evaluate the historical test
 
-When `evaluate_test.py` is available, run:
+After historical model selection, run:
 
 ```bash
 python -u evaluate_test.py
@@ -278,78 +330,148 @@ After testing, keep the selected model and test inputs frozen. The script checks
 
 Do not delete the test marker or retrain models to improve the saved test score.
 
+## Set up the nine-candidate comparison
+
+Once data/splits/history.parquet exists, run:
+
+```bash
+python -u compare_models.py setup
+```
+
+This fits the comparison candidates on the saved 2021-2025 development data and creates:
+
+```text
+models/comparison_models.joblib
+```
+
+Setup keeps an existing bundle unchanged. It is a one-time step, not a daily training task.
+
+If recorded advance forecasts already exist, restore their original matching model bundle. A newly fitted bundle has a different hash and cannot replace the bundle associated with those records.
+
 ## Collect daily data
 
 The configured collection window is **November 12 through December 11, 2026**, covering 30 calendar days.
 
-After **6:00 p.m. Central**, run:
+This window has ended. To recover prices now, use explicit dates. Running collect.py daily without a date after December 11 is rejected.
+
+During the configured window, after **6:00 p.m. Central**, run:
 
 ```bash
 python -u collect.py daily
+python -u compare_models.py daily
 ```
 
-Then run the daily review:
+The collector uses America/Chicago time. The comparison command audits the data, scores completed recorded forecasts and saves the next eligible forecast before its target session opens.
 
-```bash
-python -u daily_review.py
-```
-
-The collector uses America/Chicago time, even if the computer uses another timezone.
-
-Expected results are:
-
-| Date type | Status | Price rows |
+| Date type | Expected status | Price rows |
 |---|---|---:|
-| Trading day | `complete` | 9 |
-| Weekend or exchange holiday | `market_closed` | 0 |
+| Trading day | complete | 9 |
+| Weekend or exchange holiday | market_closed | 0 |
 
-Keep the closed-day manifests because the collection audit checks those dates too.
-
-The collector rejects future dates and dates outside the configured window.
+Keep the closed-day manifests because the audit checks those dates too.
 
 ### Recover a missed date
 
-Use `--date` to collect a missing completed date:
+Use --date with a completed date inside the collection window:
 
 ```bash
-python -u collect.py daily --date 2026-11-23
+python -u collect.py daily --date 2026-12-11
 ```
 
-Replace the example date with the date listed in your audit.
+A later download is recorded as backfill. It recovers prices without proving that a forecast was issued in advance.
 
-A later download is recorded as `backfill`. It supplies missing prices but does not prove that a forecast was issued in advance.
+### Recover the whole window in a fresh clone
 
-After resolving missing dates, rerun:
+A fresh clone needs daily snapshots for all elapsed collection dates, including closed dates.
+
+Create an optional file named backfill_daily.py in the project root:
+
+```python
+from datetime import date, timedelta
+import subprocess
+import sys
+
+day = date(2026, 11, 12)
+last_day = date(2026, 12, 11)
+
+while day <= last_day:
+    subprocess.run(
+        [
+            sys.executable,
+            "-u",
+            "collect.py",
+            "daily",
+            "--date",
+            day.isoformat(),
+        ],
+        check=True,
+    )
+    day += timedelta(days=1)
+```
+
+Run it with:
 
 ```bash
-python -u daily_review.py
+python -u backfill_daily.py
 ```
 
-The audit is saved to:
+This downloads the whole window and stops on a failed collection. Existing dates receive another timestamped snapshot. If collection is already complete, skip this batch and recover only dates that need attention.
+
+## Compare forecasts with actual returns
+
+### Recorded advance forecasts
+
+After collecting the required dates, run:
+
+```bash
+python -u compare_models.py daily
+```
+
+The script writes the collection audit, validates local snapshots and matches saved forecasts with actual prices by asset and target date.
+
+It preserves the first saved candidate forecast for a target date. A forecast target after December 11 is outside this study, so a message saying no new forecast was saved is expected.
+
+When completed eligible forecasts exist, outputs include:
+
+```text
+reports/model_comparison_predictions_vs_actual.csv
+reports/model_comparison_overall.csv
+reports/model_comparison_by_stock.csv
+reports/model_comparison_best_by_stock.csv
+```
+
+### Retrospective comparison
+
+Run:
+
+```bash
+python -u retrospective_compare.py --through 2026-12-11
+```
+
+This uses features from the preceding session and compares each candidate with actual target returns. It explicitly labels the results retrospective.
+
+Outputs:
+
+```text
+reports/retrospective_comparison_predictions_vs_actual.csv
+reports/retrospective_comparison_overall.csv
+reports/retrospective_comparison_by_stock.csv
+reports/retrospective_comparison_best_by_stock.csv
+```
+
+A complete December 4-11 retrospective comparison covers six trading sessions: December 4, 7, 8, 9, 10 and 11.
+
+With eight assets and nine candidates, expect **432 candidate predictions**, or **48 outcomes per candidate**. Check the generated reports to confirm the dates actually evaluated.
+
+Retrospective calculations do not establish forecasts recorded before the outcomes. Missing advance forecasts cannot be recovered by backdating predictions.
+
+The collection audit is saved to:
 
 ```text
 reports/collection_audit.csv
 ```
 
-### How advance forecasts work
-
-After a successful audit, the review creates the latest signals and saves a forecast only when its actual issue time is before the target trading session opens.
-
-Once the target session finishes and its prices are collected, the review can evaluate that forecast.
-
-Outputs include:
-
-```text
-data/signals/latest.csv
-data/forecasts/
-reports/forward_metrics.csv
-reports/forward_paper_daily.csv
-reports/forward_paper_summary.csv
-```
-
-Signals marked `late` are excluded from advance-forecast evaluation.
-
-The current daily stage supports the two baseline selections. A selected Ridge or random forest model needs its complete daily feature pipeline before it can be used in this stage.
+Resolve missing, failed or invalid dates before continuing.
 
 ## View the results
 
@@ -374,6 +496,7 @@ The dashboard displays:
 - Latest signals
 - Completed advance-forecast results
 - Spark benchmark results
+- Forecast-versus-actual comparisons by stock and model
 
 The dashboard reads saved files. It does not collect prices or train models automatically.
 
@@ -381,9 +504,46 @@ After running a script in another configured terminal, click **Refresh saved res
 
 Empty advance-forecast panels are expected until a valid forecast has completed target outcomes.
 
+### Show the stock comparison
+
+1. Scroll to **Forecast versus actual by stock**.
+2. Select **Retrospective comparison** or **Recorded advance forecasts**.
+3. Review the overall model errors and lowest observed MAE for each stock.
+4. Choose a stock and compare its predicted and actual returns.
+5. Use the model selector to change the chart.
+
+| Measure | Meaning |
+|---|---|
+| MAE | Average absolute return error; lower is better |
+| RMSE | Error measure that gives larger errors more weight |
+| Basis points | 100 basis points equal one percentage point of return |
+| Direction accuracy | Percentage of predictions with the correct return sign |
+| Lowest observed MAE | Best score for the displayed sample, rather than a guaranteed future winner |
+
+Direction accuracy is blank for the zero-return baseline because it does not predict an up-or-down direction.
+
+The transaction-cost selector affects paper-simulation panels. It does not change forecast-error tables.
+
+The original selected-model signals and forward-paper panels use a separate workflow in daily_review.py. Those panels can remain empty while the nine-candidate retrospective comparison has results.
+
 Stop the dashboard with **Ctrl+C**.
 
 You can also open the CSV files directly from the `reports` folder.
+
+## Where files are stored
+
+| Folder | Contents |
+|---|---|
+| data/raw/history/ | Timestamped historical downloads |
+| data/raw/daily/ | Daily price CSVs and manifests |
+| data/clean/ | Validated historical and combined data |
+| data/features/ | Historical forecasting features |
+| data/splits/ | Chronological model partitions |
+| data/model_comparison/forecasts/ | First recorded candidate forecast for each target date |
+| models/ | Saved selected-model and comparison bundles |
+| reports/ | Collection audits, model errors, paper results and benchmarks |
+
+Keep separate backups of data/ and models/. They are excluded from GitHub and are not recreated just by cloning the repository.
 
 ## Run the Spark benchmark
 
@@ -396,13 +556,36 @@ python -u benchmark_spark.py --workers 1 --rows 1000000
 python -u benchmark_spark.py --workers 2 --rows 1000000
 ```
 
-Each case performs one warmup and three measured calculations. CSV results and environment metadata are saved under `reports`.
+The worker setting controls local Spark worker threads on one computer. Each case performs one warmup and three measured calculations. CSV results and environment metadata are saved under `reports`.
 
 The benchmark repeats historical records to measure processing performance. These replay records are excluded from model training and financial evaluation.
 
+## Troubleshooting
+
+| Message or problem | What to check |
+|---|---|
+| python: command not found | Activate the virtual environment in the current terminal. |
+| No module named streamlit | Install Streamlit in the active environment using the setup command above. |
+| Java gateway or Spark connection error | Check JDK 17, JAVA_HOME, PYSPARK_PYTHON and the loopback settings. |
+| Historical CSV not found | Download history and correct SOURCE in clean.py. |
+| Missing data/splits/history.parquet | Run cleaning, feature generation and splitting. |
+| Run compare_models.py setup first | Create the comparison bundle after preparing the split data. |
+| Missing or invalid collection dates | Read collection_audit.csv, recover those dates and rerun comparison. |
+| Requested date is outside the collection window | Use --date with a date from November 12 through December 11, 2026. |
+| No completed advance results | Eligible timestamped forecasts and completed target prices are both required. |
+| Inputs changed after the saved test | Preserve the original test record and reproduce in a separate experiment. |
+
 ## Notes
 
-- Run the historical preparation and model selection when setting up the experiment. They are not daily tasks.
-- During the collection window, the daily routine is `collect.py daily` followed by `daily_review.py`.
-- Keep raw data, model files, virtual environments and secrets out of Git.
-- The complete workflow requires all nine project scripts. If a script is missing from the cloned repository, that step cannot run until the file is published.
+- Historical preparation, model selection and Spark benchmarks are setup or experiment tasks, not daily tasks.
+- During the collection window, the nine-candidate daily routine is collect.py daily followed by compare_models.py daily.
+- After the window ends, use dated backfills and the retrospective command for historical comparisons.
+- Keep the comparison bundle frozen throughout an observation study.
+- Commit code, README changes and reviewed reports. Keep raw data, models, virtual environments and secrets excluded.
+- Use the dashboard's Refresh saved results button after generating new reports.
+
+## Tool documentation
+
+- [PySpark 4.0.1 installation](https://spark.apache.org/docs/4.0.1/api/python/getting_started/install.html)
+- [Streamlit run command](https://docs.streamlit.io/develop/api-reference/cli/run)
+- [GitHub Mermaid diagrams](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/creating-diagrams)
